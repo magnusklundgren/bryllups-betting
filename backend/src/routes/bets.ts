@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { db, runInTransaction } from '../db';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 const router = Router();
 
@@ -10,13 +10,13 @@ router.post('/', requireAuth, (req: AuthenticatedRequest, res: Response) => {
   const { marketId, prediction, amount } = req.body;
   const user = req.user!;
 
-  if (!marketId || (prediction !== 'yes' && prediction !== 'no') || !amount) {
+  if (typeof marketId !== 'string' || (prediction !== 'yes' && prediction !== 'no') || !amount) {
     return res.status(400).json({ error: 'Ugyldige input-parametre.' });
   }
 
-  const betAmount = parseInt(amount, 10);
-  if (isNaN(betAmount) || betAmount <= 0) {
-    return res.status(400).json({ error: 'Beløbet skal være et positivt tal.' });
+  const betAmount = Number(amount);
+  if (!Number.isSafeInteger(betAmount) || betAmount <= 0) {
+    return res.status(400).json({ error: 'Beløbet skal være et positivt helt tal.' });
   }
 
   try {
@@ -51,7 +51,7 @@ router.post('/', requireAuth, (req: AuthenticatedRequest, res: Response) => {
       db.prepare('UPDATE users SET balance = balance - ? WHERE id = ?').run(betAmount, user.id);
 
       // 4. Insert the bet
-      const id = uuidv4();
+      const id = randomUUID();
       db.prepare(`
         INSERT INTO bets (id, user_id, market_id, prediction, amount)
         VALUES (?, ?, ?, ?, ?)

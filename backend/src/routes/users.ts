@@ -6,10 +6,15 @@ const router = Router();
 
 // Create or retrieve user
 router.post('/', (req, res) => {
-  const { id, name } = req.body;
+  const { id } = req.body;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
 
-  if (!id || !name) {
+  // The id is the guest's only credential, so it must be hard to guess
+  if (typeof id !== 'string' || id.length < 16 || id.length > 64 || !name) {
     return res.status(400).json({ error: 'ID og navn er påkrævet.' });
+  }
+  if (name.length > 40) {
+    return res.status(400).json({ error: 'Navnet må højst være 40 tegn.' });
   }
 
   try {
@@ -82,13 +87,14 @@ router.post('/bailout', requireAuth, (req: AuthenticatedRequest, res: Response) 
 // Fetch leaderboard
 router.get('/leaderboard', (req, res) => {
   try {
+    // Never include the id: it is what logs a guest in.
     // Standard connection timeout of 3 minutes for "disconnected" players/teams
     const leaderboard = db.prepare(`
-      SELECT id, name, balance,
+      SELECT name, balance,
              (last_active_at > datetime('now', '-3 minutes')) as active
       FROM users
       ORDER BY balance DESC, name ASC
-    `).all() as Array<{ id: string; name: string; balance: number; active: number }>;
+    `).all() as Array<{ name: string; balance: number; active: number }>;
 
     // Map active to boolean
     const result = leaderboard.map(player => ({

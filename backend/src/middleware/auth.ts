@@ -48,10 +48,10 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
 }
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  const adminToken = req.headers['x-admin-token'];
-  const expectedToken = process.env.ADMIN_PIN || '1234';
+  const expectedPin = process.env.ADMIN_PIN;
 
-  if (!adminToken || adminToken !== expectedToken) {
+  // Without a PIN, nobody gets in. A default would be public, since this code is.
+  if (!expectedPin || req.headers['x-admin-token'] !== expectedPin) {
     return res.status(403).json({ error: 'Adgang nægtet. Ugyldig admin PIN.' });
   }
   next();
