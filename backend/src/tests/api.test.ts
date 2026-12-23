@@ -199,4 +199,14 @@ describe('the host', () => {
       process.env.ADMIN_PIN = 'test-pin';
     }
   });
+
+  test('a PIN that is short enough to guess opens nothing', async () => {
+    process.env.ADMIN_PIN = '1234';
+    try {
+      assert.equal((await api('GET', '/api/markets/admin/pending', { pin: '1234' })).status, 403);
+    } finally {
+      process.env.ADMIN_PIN = 'test-pin';
+    }
+    assert.equal((await api('GET', '/api/markets/admin/pending', { pin: 'test-pin' })).status, 200);
+  });
 });

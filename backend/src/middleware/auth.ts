@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { db } from '../db';
 
@@ -47,11 +48,17 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
   next();
 }
 
-export function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  const expectedPin = process.env.ADMIN_PIN;
+// Nothing limits how often someone can guess, so a short PIN could be found by trying them all
+export const MIN_PIN_LENGTH = 8;
 
-  // Without a PIN, nobody gets in. A default would be public, since this code is.
-  if (!expectedPin || req.headers['x-admin-token'] !== expectedPin) {
+const sha256 = (value: string) => createHash('sha256').update(value).digest();
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const expectedPin = process.env.ADMIN_PIN ?? '';
+  const givenPin = req.header('x-admin-token') ?? '';
+
+  // Without a long enough PIN, nobody gets in. A default would be public, since this code is.
+  if (expectedPin.length < MIN_PIN_LENGTH || !timingSafeEqual(sha256(givenPin), sha256(expectedPin))) {
     return res.status(403).json({ error: 'Adgang nægtet. Ugyldig admin PIN.' });
   }
   next();

@@ -90,6 +90,10 @@ router.post('/suggest', requireAuth, (req: AuthenticatedRequest, res: Response) 
   if (typeof question !== 'string' || question.trim().length < 5) {
     return res.status(400).json({ error: 'Spørgsmålet skal være mindst 5 tegn langt.' });
   }
+  // Same limit as the input field
+  if (question.trim().length > 150) {
+    return res.status(400).json({ error: 'Spørgsmålet må højst være 150 tegn.' });
+  }
 
   try {
     const id = randomUUID();
