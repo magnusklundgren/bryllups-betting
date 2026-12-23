@@ -5,7 +5,6 @@ import { Trophy, Medal, Users } from 'lucide-react';
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
 interface Player {
-  id: string;
   name: string;
   balance: number;
   active: boolean;
@@ -61,7 +60,7 @@ export const LeaderboardScreen: React.FC = () => {
 
             return (
               <div
-                key={player.id}
+                key={`${index}-${player.name}`}
                 className={`flex items-center justify-between p-3.5 rounded-lg border transition-all ${
                   isFirst
                     ? 'bg-wedding-gold/10 border-wedding-gold/40 shadow-[0_0_12px_rgba(223,184,87,0.15)]'

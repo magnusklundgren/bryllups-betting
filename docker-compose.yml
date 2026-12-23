@@ -6,7 +6,7 @@ services:
     volumes:
       - ./data:/app/data
     environment:
-      - ADMIN_PIN=1234  # Skal ændres til en hemmelig kode i produktion
+      - ADMIN_PIN=${ADMIN_PIN:?Set ADMIN_PIN in .env}
       - DB_DIR=/app/data
       - NODE_ENV=production
     restart: unless-stopped
@@ -22,7 +22,9 @@ services:
 
   tunnel:
     image: cloudflare/cloudflared:latest
-    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
     depends_on:
       - frontend
     restart: unless-stopped

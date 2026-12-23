@@ -4,7 +4,7 @@ A betting game for a wedding. Guests bet play tokens on what will happen during 
 
 ## How it works
 
-- Guests enter a name and get 1,000 tokens. There are no accounts: a random ID in the browser identifies them.
+- Guests enter a name and get 1,000 tokens. There are no accounts: a random ID in the browser identifies them, and the API never shows it to other guests.
 - Every bet is a yes/no question. Guests can suggest new ones, and the host approves them.
 - The host locks a question when it's about to be decided, then sets the outcome.
 - A guest who runs out of tokens can ask for 100 more.
@@ -28,8 +28,8 @@ The database is created in `data/`, with a few example questions.
 
 ## Deploy
 
-1. Change `ADMIN_PIN` in `docker-compose.yml`. The one in the file is only a placeholder.
-2. Copy `.env.example` to `.env` and add a Cloudflare tunnel token. Point the tunnel at `http://frontend:80`.
+1. Copy `.env.example` to `.env`.
+2. Set `ADMIN_PIN`, which opens the host controls, and add a Cloudflare tunnel token. Point the tunnel at `http://frontend:80`.
 3. Build the site, then start everything:
 
 ```sh
@@ -45,4 +45,4 @@ nginx serves `frontend/dist`, so build again after changing the frontend.
 cd backend && npm test
 ```
 
-They cover the starting questions, balances, placing bets and payouts.
+They run the real API against a temporary database: joining, betting, odds, payouts, the host controls and what other guests can see. GitHub Actions runs them on every push to `main`, and lints and builds the frontend.

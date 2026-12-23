@@ -1,0 +1,22 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    uses: magnusklundgren/ci/.github/workflows/node.yml@v1
+    with:
+      directory: backend
+      scripts: build test
+
+  frontend:
+    uses: magnusklundgren/ci/.github/workflows/node.yml@v1
+    with:
+      directory: frontend
+      scripts: lint build

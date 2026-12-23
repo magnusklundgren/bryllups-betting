@@ -1,7 +1,8 @@
 import { Router, Response } from 'express';
 import { db, runInTransaction } from '../db';
 import { AuthenticatedRequest, requireAuth, requireAdmin } from '../middleware/auth';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
+import { multiplier, payout } from '../payout';
 
 const router = Router();
 
@@ -21,9 +22,7 @@ interface MarketDbResult {
 }
 
 function calculateOdds(market: MarketDbResult) {
-  const totalYes = market.real_yes + market.ghost_yes;
-  const totalNo = market.real_no + market.ghost_no;
-  const totalPool = totalYes + totalNo;
+  const pools = { yes: market.real_yes, no: market.real_no, ghostYes: market.ghost_yes, ghostNo: market.ghost_no };
 
   return {
     id: market.id,
@@ -31,16 +30,10 @@ function calculateOdds(market: MarketDbResult) {
     status: market.status,
     outcome: market.outcome,
     creatorName: market.creator_name,
-    pools: {
-      yes: market.real_yes,
-      no: market.real_no,
-      ghostYes: market.ghost_yes,
-      ghostNo: market.ghost_no,
-      total: market.real_yes + market.real_no
-    },
+    pools: { ...pools, total: pools.yes + pools.no },
     odds: {
-      yes: Number((totalPool / totalYes).toFixed(2)),
-      no: Number((totalPool / totalNo).toFixed(2))
+      yes: Number(multiplier(pools, 'yes').toFixed(2)),
+      no: Number(multiplier(pools, 'no').toFixed(2))
     },
     createdAt: market.created_at
   };
@@ -65,16 +58,17 @@ router.get('/', (req, res) => {
       const oddsObj = calculateOdds(market);
       let winners: any[] = [];
       if (market.status === 'resolved' && market.outcome) {
-        const winOdds = market.outcome === 'yes' ? oddsObj.odds.yes : oddsObj.odds.no;
-        winners = db.prepare(`
-          SELECT u.name, b.amount, 
-                 CAST(b.amount * ? AS INTEGER) as payout
+        const outcome = market.outcome;
+        const bets = db.prepare(`
+          SELECT u.name, b.amount
           FROM bets b
           JOIN users u ON b.user_id = u.id
           WHERE b.market_id = ? AND b.prediction = ?
           ORDER BY b.amount DESC
           LIMIT 5
-        `).all(winOdds, market.id, market.outcome) as any[];
+        `).all(market.id, outcome) as Array<{ name: string; amount: number }>;
+        // Not from the odds shown, which are rounded to two decimals
+        winners = bets.map(bet => ({ ...bet, payout: payout(bet.amount, oddsObj.pools, outcome) }));
       }
       return {
         ...oddsObj,
@@ -93,12 +87,12 @@ router.post('/suggest', requireAuth, (req: AuthenticatedRequest, res: Response) 
   const { question } = req.body;
   const user = req.user!;
 
-  if (!question || question.trim().length < 5) {
+  if (typeof question !== 'string' || question.trim().length < 5) {
     return res.status(400).json({ error: 'Spørgsmålet skal være mindst 5 tegn langt.' });
   }
 
   try {
-    const id = uuidv4();
+    const id = randomUUID();
     db.prepare(`
       INSERT INTO markets (id, creator_id, question, status, ghost_yes, ghost_no)
       VALUES (?, ?, ?, 'pending', 500, 500)
@@ -136,7 +130,7 @@ router.put('/admin/:id/approve', requireAdmin, (req, res) => {
   const { id } = req.params;
   const { question } = req.body;
 
-  if (!question || question.trim().length < 5) {
+  if (typeof question !== 'string' || question.trim().length < 5) {
     return res.status(400).json({ error: 'Spørgsmålet skal være mindst 5 tegn.' });
   }
 
@@ -201,6 +195,10 @@ router.post('/admin/:id/resolve', requireAdmin, (req, res) => {
       return res.status(404).json({ error: 'Markedet findes ikke.' });
     }
 
+    if (market.status === 'pending') {
+      return res.status(400).json({ error: 'Markedet er ikke godkendt endnu.' });
+    }
+
     if (market.status === 'resolved') {
       return res.status(400).json({ error: 'Markedet er allerede afgjort.' });
     }
@@ -216,12 +214,7 @@ router.post('/admin/:id/resolve', requireAdmin, (req, res) => {
         WHERE market_id = ?
       `).get(id) as { real_yes: number; real_no: number };
 
-      const totalYes = realBets.real_yes + market.ghost_yes;
-      const totalNo = realBets.real_no + market.ghost_no;
-      const totalPool = totalYes + totalNo;
-      const winningPool = outcome === 'yes' ? totalYes : totalNo;
-
-      const multiplier = totalPool / winningPool;
+      const pools = { yes: realBets.real_yes, no: realBets.real_no, ghostYes: market.ghost_yes, ghostNo: market.ghost_no };
 
       // 2. Fetch all bets for this market
       const bets = db.prepare('SELECT user_id, prediction, amount FROM bets WHERE market_id = ?').all(id) as Array<{
@@ -234,8 +227,7 @@ router.post('/admin/:id/resolve', requireAdmin, (req, res) => {
       const updateUserBalance = db.prepare('UPDATE users SET balance = balance + ? WHERE id = ?');
       for (const bet of bets) {
         if (bet.prediction === outcome) {
-          const payout = Math.floor(bet.amount * multiplier);
-          updateUserBalance.run(payout, bet.user_id);
+          updateUserBalance.run(payout(bet.amount, pools, outcome), bet.user_id);
         }
       }
 
@@ -261,12 +253,12 @@ router.post('/admin/reset', requireAdmin, (req, res) => {
       // 1. Clear all bets
       db.prepare('DELETE FROM bets').run();
       
-      // 2. Clear all users (removes disconnected teams/players completely)
-      db.prepare('DELETE FROM users').run();
-      
-      // 3. Delete user suggested markets
+      // 2. Delete user suggested markets. Before the users, since they refer to them.
       db.prepare("DELETE FROM markets WHERE id NOT LIKE 'seed-%'").run();
-      
+
+      // 3. Clear all users (removes disconnected teams/players completely)
+      db.prepare('DELETE FROM users').run();
+
       // 4. Reset seed markets back to active and unresolved
       db.prepare(`
         UPDATE markets
