@@ -29,7 +29,7 @@ The database is created in `data/`, with a few example questions.
 ## Deploy
 
 1. Copy `.env.example` to `.env`.
-2. Set `ADMIN_PIN`, which opens the host controls, and add a Cloudflare tunnel token. Point the tunnel at `http://frontend:80`.
+2. Set `ADMIN_PIN` (at least 8 characters), which opens the host controls, and add a Cloudflare tunnel token. Point the tunnel at `http://frontend:80`.
 3. Build the site, then start everything:
 
 ```sh
