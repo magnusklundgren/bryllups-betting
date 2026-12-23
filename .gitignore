@@ -1,0 +1,12 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Guest data
+data/
+
+# Generated
+node_modules/
+dist/
+*.log
